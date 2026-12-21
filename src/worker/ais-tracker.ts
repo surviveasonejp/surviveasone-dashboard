@@ -46,8 +46,8 @@ interface AisMessage {
   };
   Message: {
     PositionReport?: {
-      Sog: number;     // Speed Over Ground (knots × 10)
-      Cog: number;     // Course Over Ground (degrees × 10)
+      Sog: number;     // Speed Over Ground（ノット。AISStream はデコード済みの実数で送る）
+      Cog: number;     // Course Over Ground（度。同上）
       TrueHeading: number;
       NavigationalStatus: number;
       Latitude: number;
@@ -100,8 +100,8 @@ export interface AisPosition {
 // mmsi を入れておけば AIS 追跡範囲が自動的に追随し、二度と陳腐化しない。
 
 
-/** AISStream の MMSI フィルタ上限 */
-const AIS_MAX_VESSELS = 50;
+/** AISStream の MMSI フィルタ上限（公式ドキュメント: 200 件/購読） */
+const AIS_MAX_VESSELS = 200;
 
 interface TrackedVessel {
   id: string;
@@ -112,35 +112,46 @@ interface TrackedVessel {
 
 /**
  * tankers.json から AIS 追跡対象を選ぶ。
- * mmsi を持つ船のうち、到着が近い＝観測価値の高い航行中の船を優先する。
- * 到着済み（eta_days<=0）の船は位置情報の価値が低いので後回しにし、
- * 上限に収まらない分は落とす。
+ * AISStream は地上局ベースなので、実際に受信できるのは日本沿岸・シンガポール/マラッカ・
+ * 湾岸の港に近い船だけ。mmsi を持つ船は上限（200）まで全て購読し、上限を超える場合は
+ * meta.updatedAt からの経過日数を差し引いた実効 ETA が 0 に近い船（到着間近・到着直後＝
+ * 日本沿岸で受信圏内にいる可能性が高い）を優先する。
+ * 旧実装は JSON 生値の eta_days で「航行中」を判定し、モジュール読み込み時に固定していたため、
+ * 棚卸しから日が経つほど到着済みの船を航行中として優先し続ける陳腐化があった。
+ * 呼び出しのたびに算出するので、長寿命の isolate でも古くならない。
  */
-function deriveTrackedVessels(): TrackedVessel[] {
-  const withMmsi = tankersData.vessels.filter(
-    (v): v is typeof v & { mmsi: string } => typeof v.mmsi === "string" && v.mmsi.length > 0,
-  );
-
-  const inFlight = withMmsi
-    .filter((v) => v.eta_days > 0)
-    .sort((a, b) => a.eta_days - b.eta_days);
-  const arrived = withMmsi.filter((v) => v.eta_days <= 0);
-
-  return [...inFlight, ...arrived].slice(0, AIS_MAX_VESSELS).map((v) => ({
-    id: v.id,
-    mmsi: v.mmsi,
-    name: v.name,
-    // destinationPort は JAPAN_PORT_COORDS のキーと対応する（ETA 再計算用）
-    ...(v.destinationPort ? { destPort: v.destinationPort } : {}),
-  }));
+export function getTrackedVessels(now: Date = new Date()): TrackedVessel[] {
+  const updatedAt = new Date(tankersData.meta.updatedAt + "T00:00:00Z");
+  const elapsedDays = Math.max(0, (now.getTime() - updatedAt.getTime()) / 86_400_000);
+  return tankersData.vessels
+    .filter((v): v is typeof v & { mmsi: string } => typeof v.mmsi === "string" && v.mmsi.length > 0)
+    .map((v) => ({ v, proximity: Math.abs(v.eta_days - elapsedDays) }))
+    .sort((a, b) => a.proximity - b.proximity)
+    .slice(0, AIS_MAX_VESSELS)
+    .map(({ v }) => ({
+      id: v.id,
+      mmsi: v.mmsi,
+      name: v.name,
+      // destinationPort は JAPAN_PORT_COORDS のキーと対応する（ETA 再計算用）。
+      // 入港済の船は日本での揚荷を終えて次の航海に出ていることが多く、旧仕向港までの ETA は無意味なので渡さない
+      ...(v.destinationPort && v.status !== "入港済" ? { destPort: v.destinationPort } : {}),
+    }));
 }
-
-const TRACKED_VESSELS: TrackedVessel[] = deriveTrackedVessels();
 
 const AIS_POSITIONS_KEY = "ais_positions";
 
-/** WebSocket の待機時間。全船分の受信に余裕を持たせる */
-const AIS_TIMEOUT_MS = 20000;
+/**
+ * WebSocket の待機時間。
+ * AISStream は地上局ベースで、錨泊・係留中の Class A 船は AIS を約3分に1回しか発信しない。
+ * 旧値 20 秒では受信圏内の船でも取りこぼしが常態化していた（2026-09-11 の対照実験:
+ * 東京湾で発信中の7隻を MMSI フィルタで購読しても 25 秒で 1〜2 件）。
+ * 3 分待てば受信圏内の係留船でもほぼ 1 回は拾える。
+ * Cron Trigger の実行時間上限は 15 分、Free の CPU 10ms は I/O 待ちを含まないので、
+ * 3 分の待機はどちらの制限にも触れない。
+ */
+const AIS_TIMEOUT_MS = 180000;
+/** override に使う位置の鮮度上限。cron は12時間ごとで、取得直後に override を作るので6時間あれば足りる */
+const AIS_OVERRIDE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const AISSTREAM_URL = "wss://stream.aisstream.io/v0/stream";
 
 // ─── 日本向け判定 ─────────────────────────────────────
@@ -174,6 +185,15 @@ const JAPAN_PORT_COORDS: Record<string, { lat: number; lon: number }> = {
   Himeji: { lat: 34.78, lon: 134.67 },
   Sakai: { lat: 34.57, lon: 135.47 },
   Chita: { lat: 34.97, lon: 136.87 },
+  Anegasaki: { lat: 35.48, lon: 140.03 },
+  Nagoya: { lat: 35.08, lon: 136.88 },
+  Ogishima: { lat: 35.50, lon: 139.76 },
+  Sakaide: { lat: 34.32, lon: 133.86 },
+  Yokohama: { lat: 35.45, lon: 139.66 },
+  Tomakomai: { lat: 42.63, lon: 141.62 },
+  Hitachi: { lat: 36.62, lon: 140.70 },
+  Ehime: { lat: 34.06, lon: 132.85 },
+  Oita: { lat: 33.25, lon: 131.70 },
   Japan: { lat: 33.95, lon: 133.00 },
 };
 
@@ -211,8 +231,9 @@ export async function fetchAisPositions(env: Env): Promise<{
     return { connected: false, received: 0, updated: [] };
   }
 
-  const mmsiList = TRACKED_VESSELS.map((v) => v.mmsi);
-  const mmsiToId = new Map(TRACKED_VESSELS.map((v) => [v.mmsi, v.id]));
+  const tracked = getTrackedVessels();
+  const mmsiList = tracked.map((v) => v.mmsi);
+  const mmsiToId = new Map(tracked.map((v) => [v.mmsi, v.id]));
 
   // 既存のAIS位置データを読み込み
   const existing: Record<string, AisPosition> =
@@ -220,10 +241,19 @@ export async function fetchAisPositions(env: Env): Promise<{
 
   const updated: string[] = [];
   let received = 0;
+  /** 受信した全フレーム数（購読確認・非AISメッセージ含む） */
+  let frames = 0;
+  /** JSON として解釈できなかったフレーム数。フレーム形式が変わるとこの値が増える */
+  let unparsed = 0;
 
   try {
     // WebSocket接続
     const ws = new WebSocket(AISSTREAM_URL);
+    // AISStream はフレームをバイナリで送る（購読確認に CompressionEnabled:true が付く）。
+    // Workers の WebSocket クライアントはバイナリフレームを既定で Blob として渡すため、
+    // 旧実装の JSON.parse(event.data) は "[object Blob]" で例外になり、全フレームを黙って捨てて
+    // 「接続は維持・有効0件」のまま待つ状態が 2026-07 以降続いていた（2026-09-11 特定）。
+    ws.binaryType = "arraybuffer";
 
     const result = await new Promise<{ received: number; updated: string[] }>((resolve) => {
       const timeout = setTimeout(() => {
@@ -243,9 +273,9 @@ export async function fetchAisPositions(env: Env): Promise<{
         console.log(`AIS: WebSocket connected, tracking ${mmsiList.length} vessels`);
       });
 
-      ws.addEventListener("message", (event) => {
+      const processAisText = (text: string): void => {
         try {
-          const parsed: unknown = JSON.parse(event.data as string);
+          const parsed: unknown = JSON.parse(text);
           if (!isValidAisMessage(parsed)) return;
           const msg = parsed;
           received++;
@@ -254,13 +284,15 @@ export async function fetchAisPositions(env: Env): Promise<{
           const vesselId = mmsiToId.get(mmsi);
           if (!vesselId) return;
 
-          const vessel = TRACKED_VESSELS.find((v) => v.id === vesselId);
+          const vessel = tracked.find((v) => v.id === vesselId);
           const prev = existing[vesselId];
 
           if (msg.Message.PositionReport) {
             const lat = msg.Message.PositionReport.Latitude ?? msg.MetaData.latitude;
             const lon = msg.Message.PositionReport.Longitude ?? msg.MetaData.longitude;
-            const sog = (msg.Message.PositionReport.Sog ?? 0) / 10;
+            // AISStream の JSON は Sog/Cog をデコード済みの実数で送る。生 AIS の 1/10 単位ではないので割らない
+            // （旧実装は /10 しており、SOG が1/10＝ETA が約10倍になっていた。COG×10 が TrueHeading と一致することで判明）
+            const sog = msg.Message.PositionReport.Sog ?? 0;
 
             const pos: AisPosition = {
               mmsi: msg.MetaData.MMSI,
@@ -268,7 +300,7 @@ export async function fetchAisPositions(env: Env): Promise<{
               lat,
               lon,
               sog,
-              cog: (msg.Message.PositionReport.Cog ?? 0) / 10,
+              cog: msg.Message.PositionReport.Cog ?? 0,
               heading: msg.Message.PositionReport.TrueHeading ?? 0,
               timestamp: msg.MetaData.time_utc,
               fetchedAt: new Date().toISOString(),
@@ -306,7 +338,22 @@ export async function fetchAisPositions(env: Env): Promise<{
             console.log(`AIS: ${vesselId} destination="${dest}" japanBound=${japanBound}`);
           }
         } catch {
-          // パースエラーは無視
+          unparsed++;
+        }
+      };
+
+      // フレーム形式（文字列 / ArrayBuffer / Blob）に関わらずテキストへ正規化してから処理する
+      ws.addEventListener("message", (event) => {
+        frames++;
+        const data: unknown = event.data;
+        if (typeof data === "string") {
+          processAisText(data);
+        } else if (data instanceof ArrayBuffer) {
+          processAisText(new TextDecoder().decode(data));
+        } else if (data instanceof Blob) {
+          data.text().then(processAisText).catch(() => { unparsed++; });
+        } else {
+          unparsed++;
         }
       });
 
@@ -334,12 +381,16 @@ export async function fetchAisPositions(env: Env): Promise<{
       tracked: mmsiList.length,
       received: result.received,
       updated: result.updated.length,
+      frames,
+      unparsed,
     });
 
     if (result.received === 0) {
       console.warn(
-        `AIS: 収穫ゼロ — ${mmsiList.length}隻を購読したが ${AIS_TIMEOUT_MS / 1000}秒間で有効メッセージ0件。` +
-        `APIキーの失効、または TRACKED_VESSELS が就航中の船を含んでいない可能性がある`,
+        `AIS: 収穫ゼロ — ${mmsiList.length}隻を購読したが ${AIS_TIMEOUT_MS / 1000}秒間で有効メッセージ0件` +
+        `（受信フレーム${frames}件・未解釈${unparsed}件）。` +
+        `フレーム0件ならAPIキーか購読の問題、未解釈が多ければフレーム形式の変更、` +
+        `どちらも無ければ追跡対象が地上局の受信圏外にいる`,
       );
     } else {
       console.log(`AIS: ${result.updated.length} vessels updated, ${result.received} messages received`);
@@ -363,12 +414,16 @@ export async function getAisPositions(cache: KVNamespace): Promise<Record<string
 const AIS_DIAGNOSTIC_KEY = "ais:last_result";
 
 export interface AisDiagnostic {
-  /** 購読した MMSI 数（= TRACKED_VESSELS の件数） */
+  /** 購読した MMSI 数（= getTrackedVessels() の件数） */
   tracked: number;
   /** 受信した有効 AIS メッセージ数 */
   received: number;
   /** 位置を更新できた船の数 */
   updated: number;
+  /** 受信した全フレーム数（購読確認・非AISメッセージ含む）。旧レコードには無い */
+  frames?: number;
+  /** JSON として解釈できなかったフレーム数。旧レコードには無い */
+  unparsed?: number;
   fetchedAt: string;
 }
 
@@ -397,7 +452,6 @@ export async function getAisDiagnostic(cache: KVNamespace): Promise<AisDiagnosti
 }
 
 /** 追跡対象船舶の一覧 */
-export { TRACKED_VESSELS };
 
 // ─── AIS → tanker_overrides 自動同期 ─────────────────────────
 
@@ -410,6 +464,9 @@ export { TRACKED_VESSELS };
  *
  * 更新条件:
  *   - calculatedEtaDays が 0.3〜60日の範囲 → eta_days を上書き
+ *   - 位置の取得（fetchedAt）が AIS_OVERRIDE_MAX_AGE_MS より古い → スキップ
+ *     （KV には過去の受信位置が残り続けるため、今回の取得で更新された位置だけを使う。
+ *      旧実装は 9/12 の位置から毎回 override を作り直し、到着済みの船に古い ETA を出し続けていた）
  *   - SOG < 0.3kn かつ calculatedEtaDays が未算出 → 現在の override を維持（上書きしない）
  *
  * cron.ts からは `fetchAisPositions(env).then(() => applyAisToOverrides(env.CACHE))` で呼ぶ
@@ -430,6 +487,11 @@ export async function applyAisToOverrides(
 
   for (const [vesselId, pos] of Object.entries(positions)) {
     const etaDays = pos.calculatedEtaDays;
+
+    if (Date.now() - new Date(pos.fetchedAt).getTime() > AIS_OVERRIDE_MAX_AGE_MS) {
+      skipped.push(vesselId);
+      continue;
+    }
 
     // ETAが算出できない（停泊中・速度不足）はスキップ（既存overrideを保護）
     if (etaDays == null || etaDays < 0.3 || etaDays > 60) {
