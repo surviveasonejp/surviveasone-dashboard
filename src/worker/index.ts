@@ -69,7 +69,7 @@ import {
 import { runFlowSimulation } from "./simulation/flowSimulation";
 import staticReserves from "./data/reserves.json";
 import staticRealEvents from "./data/realEvents.json";
-import { getAisPositions, getAisDiagnostic, TRACKED_VESSELS, AIS_LAST_SUCCESS_KEY } from "./ais-tracker";
+import { getAisPositions, getAisDiagnostic, getTrackedVessels, AIS_LAST_SUCCESS_KEY } from "./ais-tracker";
 import { handlePetrochemTree, handlePetrochemRisk } from "./petrochem";
 import {
   fetchVtsArrivals,
@@ -1054,7 +1054,7 @@ async function handleTankers(env: Env): Promise<Response> {
 
   // aisTracked は「実際にAIS位置を保持しているか」を表す。
   // tankers.json の静的値は 161隻中155隻が true だが、AIS購読対象は
-  // TRACKED_VESSELS の一部のみで、受信が無い日は位置を持たない。
+  // getTrackedVessels() の一部のみで、受信が無い日は位置を持たない。
   // 静的値のままだと UI の「AIS」バッジが実際には無い裏付けを主張してしまうため、
   // 実データの有無で上書きする（データが無い船は「推定」表示になる）。
   for (const tanker of baseTankers) {
@@ -1150,9 +1150,13 @@ async function handleAis(env: Env): Promise<Response> {
   if (count > 0) {
     note = `${count}隻のAIS位置データ（1日2回更新）`;
   } else if (diagnostic && diagnostic.received === 0) {
+    const frameInfo = diagnostic.frames === undefined
+      ? ""
+      : `（受信フレーム${diagnostic.frames}件・未解釈${diagnostic.unparsed ?? 0}件）`;
     note =
       `AIS位置データなし。直近の取得（${diagnostic.fetchedAt}）では${diagnostic.tracked}隻を購読したが` +
-      `有効メッセージ0件だった。APIキーの失効、または追跡対象が就航中の船を含んでいない可能性がある`;
+      `有効メッセージ0件だった${frameInfo}。追跡対象が地上局の受信圏外にいる可能性が高い。` +
+      `フレーム0件ならAPIキー・購読の問題、未解釈が多ければフレーム形式の変更を疑う`;
   } else if (diagnostic) {
     note = `AIS位置データなし。直近の取得（${diagnostic.fetchedAt}）は受信${diagnostic.received}件・更新${diagnostic.updated}隻`;
   } else {
@@ -1162,7 +1166,7 @@ async function handleAis(env: Env): Promise<Response> {
   return jsonResponse({
     data: positions,
     count,
-    tracked: TRACKED_VESSELS.length,
+    tracked: getTrackedVessels().length,
     lastFetch: diagnostic,
     note,
   });
