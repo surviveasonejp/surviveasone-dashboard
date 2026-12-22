@@ -11,9 +11,12 @@ import {
   STATUS_BY_SCENARIO,
   STATUS_LABEL,
   STATUS_COLOR,
+  STALE_STATUS_COLOR,
   RESOURCE_STATUS_UPDATED_AT,
 } from "../lib/resourceStatus";
 import { useRecentRealEvents } from "../hooks/useRecentRealEvents";
+import { StaleRecordNotice } from "../components/StaleRecordNotice";
+import { daysSince, isStaleRecord } from "../../shared/dataAge";
 
 // ─── データ定義（既存と同一） ─────────────────────────
 
@@ -335,6 +338,11 @@ export const Prepare: FC = () => {
     acc[ev.category] = (acc[ev.category] ?? 0) + 1;
     return acc;
   }, {});
+  // 市場ステータスと実イベントは人手で更新するため、基準日から日数が経ったら「過去の記録」として表示する
+  const statusStale = isStaleRecord(RESOURCE_STATUS_UPDATED_AT);
+  const statusAgeDays = daysSince(RESOURCE_STATUS_UPDATED_AT) ?? 0;
+  const eventsAsOf = recentEvents14.dataAsOf.slice(0, 10);
+  const eventsStale = isStaleRecord(recentEvents14.dataAsOf);
   const [housing, setHousing] = useState<HousingType>("");
   const [familyTags, setFamilyTags] = useState<Set<FamilyTag>>(new Set());
   const [hasCar, setHasCar] = useState<boolean | null>(null);
@@ -401,9 +409,17 @@ export const Prepare: FC = () => {
             リソース別 市場ステータス
           </SectionHeading>
           <span className="text-[9px] font-mono text-text-muted">
-            {RESOURCE_STATUS_UPDATED_AT} 時点・{SCENARIOS[scenario].label}
+            {RESOURCE_STATUS_UPDATED_AT} 時点{statusStale ? "の記録" : ""}・{SCENARIOS[scenario].label}
           </span>
         </div>
+        {statusStale && (
+          <StaleRecordNotice
+            subject="この市場ステータス"
+            asOf={RESOURCE_STATUS_UPDATED_AT}
+            ageDays={statusAgeDays}
+            guidance="現在の供給状況は、経済産業省・厚生労働省・お住まいの自治体の発表で確認してください。"
+          />
+        )}
         {recentEvents14.count > 0 && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] font-mono text-text-muted bg-bg rounded px-2 py-1">
             <span className="text-text-muted">直近14日の根拠イベント:</span>
@@ -420,10 +436,16 @@ export const Prepare: FC = () => {
             <span className="text-text-muted ml-auto">計{recentEvents14.count}件</span>
           </div>
         )}
+        {recentEvents14.count === 0 && eventsAsOf !== "" && (
+          <div className="text-[10px] font-mono text-text-muted bg-bg rounded px-2 py-1">
+            直近14日の根拠イベント: 記録なし
+            {eventsStale && `（実イベントの記録は ${eventsAsOf} 時点で更新が止まっています）`}
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
           {(Object.entries(STATUS_BY_SCENARIO[scenario]) as [keyof typeof STATUS_BY_SCENARIO["realistic"], typeof STATUS_BY_SCENARIO["realistic"][keyof typeof STATUS_BY_SCENARIO["realistic"]]][])
             .map(([key, entry]) => {
-              const color = STATUS_COLOR[entry.status];
+              const color = statusStale ? STALE_STATUS_COLOR : STATUS_COLOR[entry.status];
               return (
                 <div key={key} className="flex items-start gap-2 text-xs py-1">
                   <span

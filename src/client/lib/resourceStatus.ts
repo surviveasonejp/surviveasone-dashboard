@@ -40,6 +40,9 @@ export const STATUS_COLOR: Record<ResourceStatus, { text: string; bg: string; bo
   restricted: { text: "#dc2626", bg: "#dc262615", border: "#dc262640" },
 };
 
+/** 基準日から日数が経ち「過去の記録」になったステータスのバッジ色（現況と誤読されないよう中立色にする） */
+export const STALE_STATUS_COLOR = { text: "var(--color-text-muted)", bg: "transparent", border: "var(--color-border)" };
+
 /**
  * シナリオ別の外部供給継続率（0-1）。
  * realistic は 2026-04 時点の実態、他は scenarios.ts の oilBlockadeRate/demandReductionRate から推定。
@@ -164,4 +167,5 @@ export const INFLATION_BY_SCENARIO: Record<ScenarioId, { water: number; food: nu
   intermittent: { water: 1.08, food: 1.18, gas: 1.22, battery: 1.04, medical: 1.28, overall: 1.18 },
 };
 
-export const RESOURCE_STATUS_UPDATED_AT = "2026-04-18";
+// 基準日は client と worker で共有する（src/shared/dataAge.ts が唯一の定義）
+export { RESOURCE_STATUS_UPDATED_AT } from "../../shared/dataAge";

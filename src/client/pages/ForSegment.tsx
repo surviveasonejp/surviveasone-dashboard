@@ -11,8 +11,12 @@ import {
   STATUS_BY_SCENARIO,
   STATUS_LABEL,
   STATUS_COLOR,
+  STALE_STATUS_COLOR,
+  RESOURCE_STATUS_UPDATED_AT,
   type ResourceKey,
 } from "../lib/resourceStatus";
+import { StaleRecordNotice } from "../components/StaleRecordNotice";
+import { daysSince, isStaleRecord } from "../../shared/dataAge";
 
 /** セグメント別に強く関連するリソース（household系セグメントのみ） */
 const SEGMENT_RELEVANT_RESOURCES: Record<string, ResourceKey[]> = {
@@ -294,6 +298,9 @@ export const ForSegment: FC = () => {
   const { segment } = useParams<{ segment: string }>();
   const seg = segment ? SEGMENTS[segment] : undefined;
   const [scenario, setScenario] = useScenarioParam();
+  // 市場ステータスは人手で更新するため、基準日から日数が経ったら「過去の記録」として表示する
+  const statusStale = isStaleRecord(RESOURCE_STATUS_UPDATED_AT);
+  const statusAgeDays = daysSince(RESOURCE_STATUS_UPDATED_AT) ?? 0;
 
   if (!seg) return <Navigate to="/" replace />;
 
@@ -330,13 +337,26 @@ export const ForSegment: FC = () => {
       {/* 関連リソースの市場ステータス（household系セグメントのみ） */}
       {SEGMENT_RELEVANT_RESOURCES[seg.id] && (
         <div className="bg-panel border border-border rounded-lg p-4 space-y-2">
-          <SectionHeading as="h2" tone="text-muted" size="sm" tracking="wider">
-            このセグメントに関わる市場ステータス
-          </SectionHeading>
+          <div className="flex items-center justify-between flex-wrap gap-1">
+            <SectionHeading as="h2" tone="text-muted" size="sm" tracking="wider">
+              このセグメントに関わる市場ステータス
+            </SectionHeading>
+            <span className="text-[9px] font-mono text-text-muted">
+              {RESOURCE_STATUS_UPDATED_AT} 時点{statusStale ? "の記録" : ""}
+            </span>
+          </div>
+          {statusStale && (
+            <StaleRecordNotice
+              subject="この市場ステータス"
+              asOf={RESOURCE_STATUS_UPDATED_AT}
+              ageDays={statusAgeDays}
+              guidance="現在の供給状況は、経済産業省・厚生労働省・お住まいの自治体の発表や、かかりつけの医療機関で確認してください。"
+            />
+          )}
           <div className="space-y-1.5">
             {SEGMENT_RELEVANT_RESOURCES[seg.id]!.map((key) => {
               const entry = STATUS_BY_SCENARIO[scenario][key];
-              const color = STATUS_COLOR[entry.status];
+              const color = statusStale ? STALE_STATUS_COLOR : STATUS_COLOR[entry.status];
               return (
                 <div key={key} className="flex items-start gap-2 text-xs">
                   <span

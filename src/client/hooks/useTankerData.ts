@@ -3,8 +3,10 @@ import type { TankerInfo } from "../../shared/types";
 import staticTankerData from "../data/tankers.json";
 
 export interface TankerMeta {
-  /** tankers.json の meta.updatedAt（YYYY-MM-DD） */
+  /** tankers.json の meta.updatedAt（YYYY-MM-DD）。日次 routine の ETA リベースライン日で、個船データの鮮度ではない */
   updatedAt: string;
+  /** 全便の状態を最後に棚卸しした日（YYYY-MM-DD）。個船データの鮮度はこちらで判断する */
+  lastFullInventoryAt?: string;
   /** AIS最終成功取得タイムスタンプ（ISO文字列）。未取得時は undefined */
   lastAisFetch?: string;
 }

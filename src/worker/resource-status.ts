@@ -86,4 +86,5 @@ export const STATUS_BY_SCENARIO: Record<ScenarioId, Record<ResourceKey, Resource
   },
 };
 
-export const RESOURCE_STATUS_UPDATED_AT = "2026-04-18";
+// 基準日は client と worker で共有する（src/shared/dataAge.ts が唯一の定義）
+export { RESOURCE_STATUS_UPDATED_AT } from "../shared/dataAge";
