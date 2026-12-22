@@ -962,16 +962,32 @@ function calcPolicyEffects(
 
 // ─── タンカー到着スケジュール ─────────────────────────
 
+// 原油の比重（t/kL）。中東産・米国産の主要油種（API 30〜40°）はおおむね 0.83〜0.88。
+// tankers.json の cargo_t はトン数なので、kL へは比重で割って換算する
+const CRUDE_DENSITY_T_PER_KL = 0.86;
+
 function buildArrivalSchedule(
   type: "VLCC" | "LNG",
   blockadeRate: number,
 ): Map<number, number> {
   const schedule = new Map<number, number>();
 
+  // シミュレーションの day 0 は今日で、入港済みの貨物は初期在庫（reserves.json）に含まれている。
+  // tankers.json の eta_days は meta.updatedAt 時点の値なので、calcTankerArrivals と同じく
+  // 経過日数を引いた実効 ETA で数え、これから日本に着く便だけを計上する。
+  // （2026-12 までは入港済を含む台帳の全船を計上しており、石油在庫が5日目に初期総備蓄の約23倍へ跳ねていた）
+  const updatedAt = new Date(staticTankerData.meta.updatedAt + "T00:00:00Z");
+  const elapsedDays = (Date.now() - updatedAt.getTime()) / 86_400_000;
+
   for (const vessel of staticTankerData.vessels) {
     if (vessel.type !== type) continue;
+    if (vessel.status === "入港済") continue;
+    if (vessel.arrivalProbability.combined <= 0) continue; // 日本向けでない便・引き返し便
 
-    const arrivalDay = Math.ceil(vessel.eta_days);
+    const effectiveEta = vessel.eta_days - elapsedDays;
+    if (effectiveEta <= 0) continue; // ETA を過ぎた便は入港済（推定）扱い（calcTankerArrivals と同じ）
+
+    const arrivalDay = Math.ceil(effectiveEta);
     const isHormuzRoute =
       vessel.departurePort === "Ras Tanura" ||
       vessel.departurePort === "Jubail" ||
@@ -982,8 +998,9 @@ function buildArrivalSchedule(
 
     const arrivalProbability = isHormuzRoute ? Math.max(0, 1 - blockadeRate) : 0.95;
 
+    // 旧式 cargo_t * 0.159 * 1000 は 1t を 159kL と扱っており約137倍の過大だった
     const cargo = type === "VLCC"
-      ? vessel.cargo_t * 0.159 * 1000
+      ? vessel.cargo_t / CRUDE_DENSITY_T_PER_KL
       : vessel.cargo_t;
 
     const existing = schedule.get(arrivalDay) ?? 0;

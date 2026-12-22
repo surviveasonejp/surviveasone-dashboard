@@ -29,7 +29,7 @@ const MODEL_EQUATIONS = [
   {
     title: "フロー型在庫モデル",
     equation: "dStock/dt = Inflow(t) - Consumption(t) + SPR_Release(t)",
-    description: "365日間の日次在庫推移を離散時間ステップで計算。タンカー到着スケジュールに基づくInflowと、シナリオ別遮断率によるConsumptionを反映。",
+    description: "365日間の日次在庫推移を離散時間ステップで計算。タンカー到着スケジュールに基づくInflowと、シナリオ別遮断率によるConsumptionを反映。Inflowに数えるのは日本へ航行中の便のみ（入港済・ETA経過・日本向けでない便は初期在庫に含まれるか対象外のため除外）。原油はトン数を比重0.86でkLへ換算。",
   },
   {
     title: "供給制約",
