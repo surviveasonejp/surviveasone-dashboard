@@ -5269,14 +5269,14 @@
       "eta_days": 0,
       "cargo_t": 45372,
       "cargoType": "化学品/石油製品（米国発・パナマ運河経由／非中東調達）",
-      "status": "航行中",
+      "status": "入港済",
       "arrivalProbability": {
-        "insurance": 1.0,
-        "route": 1.0,
-        "military": 1.0,
-        "combined": 1.0
+        "insurance": 0.0,
+        "route": 0.0,
+        "military": 0.0,
+        "combined": 0.0
       },
-      "note": "Chemical/Oil Products Tanker（MR）。ノルウェー籍・2011年建造・29,712GT・DWT 45,372・183m×32m・Call sign LAMI7。IMO 9524762／MMSI 259982000（MID 259 が旗国と整合）。船主・管理 WESTFAL-LARSEN（MagicPort）。海保VTS浦賀水道航路 10/2 12:15 横浜沖入航予定として検出（10/1・**GT 29,712 がVTS掲載値と完全一致**）。寄港履歴（MaritimeOptima／MyShipTracking）: 米東岸 8/9-13 → **ヒューストン 8/21-26** → クリストバル（パナマ運河）8/31〜9/2 → 横浜。MyShipTracking 2026-10-01 11:00 UTC（AIS約20分前）: 野島崎南方（34.588°N／140.295°E）で 9/30 13:01 UTC から漂泊した後、11:00 に5kn で動き出した。08:06 UTC にAIS目的地を「JP CHB」から「JP YOK OFF」へ変更・ETA 10/2 03:00 UTC。喫水11.5m（満載喫水12.3m）。**AIS目的地とVTSの横浜沖が一致**。積荷が化学品か石油製品かは公開DBで判別できない。distanceToJapan_nm は総航程の概算"
+      "note": "Chemical/Oil Products Tanker（MR）。ノルウェー籍・2011年建造・29,712GT・DWT 45,372・183m×32m・Call sign LAMI7。IMO 9524762／MMSI 259982000（MID 259 が旗国と整合）。船主・管理 WESTFAL-LARSEN（MagicPort）。海保VTS浦賀水道航路 10/2 12:15 横浜沖入航予定として検出（10/1・**GT 29,712 がVTS掲載値と完全一致**）。寄港履歴（MaritimeOptima／MyShipTracking）: 米東岸 8/9-13 → **ヒューストン 8/21-26** → クリストバル（パナマ運河）8/31〜9/2 → 横浜。MyShipTracking 2026-10-01 11:00 UTC（AIS約20分前）: 野島崎南方（34.588°N／140.295°E）で 9/30 13:01 UTC から漂泊した後、11:00 に5kn で動き出した。08:06 UTC にAIS目的地を「JP CHB」から「JP YOK OFF」へ変更・ETA 10/2 03:00 UTC。喫水11.5m（満載喫水12.3m）。**AIS目的地とVTSの横浜沖が一致**。積荷が化学品か石油製品かは公開DBで判別できない。distanceToJapan_nm は総航程の概算【12/22更新】**日本向けの航海は終わっており、現在は欧州にいる**。当基盤AIS（2026-12-17 06:00 UTC 受信）: テルヌーゼン（オランダ）の北緯51.35°／東経3.76°で停泊・AIS目的地「NL TNZ」。公開DB（MaritimeOptima 2026-12-22 12:55 UTC 受信・VesselFinder）: テルヌーゼン 12/16〜18 → ゲント（ベルギー）12/18 19:14 UTC 着・係留中。**12/15 に英仏海峡（50.23N／0.50W）を12.1kn で航行していた位置から、旧仕向港の横浜までの直線距離で ETA 18.1日が算出され、/api/tankers の表示を上書きしていた**（AIS 自動 override）。本レコードが 10/1 から「航行中」のまま据え置かれていたことが原因のため、status を入港済・combined=0.0 とし、override を削除した。**留保: 10/2 前後の横浜沖入航の根拠は、10/1 のAIS（目的地 JP YOK OFF・ETA 10/2・喫水11.5m）と海保VTSの予定（10/2 12:15）までで、入港と揚荷は公開DBの寄港履歴で確認できていない**（MagicPort の過去12か月の寄港港一覧に日本の港は無いが、同一覧はヒューストンやパナマ運河も欠く不完全なもので判断材料にならない）"
     },
     {
       "id": "mr-38",
