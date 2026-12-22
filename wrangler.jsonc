@@ -35,7 +35,9 @@
     // handleScheduled は controller.cron を見ず UTC 時刻のみで分岐するため（cron.ts:150,160）、
     // "0 6 * * *" 一本で 18日は monthly-18 分岐に入る。両方登録すると invocation が2本立ち、
     // 月次取得の二重実行とビーコン（cron:beacon:monthly-18）の上書きレースを起こす。
-    "crons": ["0 3 * * 1", "0 6 * * *", "0 18 * * *"]
+    // 曜日は3文字略号で書くこと。Cloudflare の Cron Triggers は 1=日曜〜7=土曜で、
+    // 旧 "0 3 * * 1" は日曜 03:00 UTC に発火し、cron.ts の getUTCDay() === 1（月曜）判定と一致しなかった。
+    "crons": ["0 3 * * MON", "0 6 * * *", "0 18 * * *"]
   },
   "observability": {
     "logs": {
