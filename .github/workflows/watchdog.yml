@@ -1,0 +1,59 @@
+name: Watchdog
+
+# 自動更新の経路が止まっていないかを外から日次で確認し、状態が変わったとき
+# （新たに止まった・復旧した）だけ Discord に通知する。監視対象と判定は scripts/watchdog.mjs の冒頭を参照。
+#
+# 通知先は GitHub Secret DISCORD_WEBHOOK_URL（ops と同じ #dev-log の Webhook）。
+# 未設定の間はジョブサマリに結果を出すだけで、通知も状態の保存もしない。
+#
+# 前回の判定結果は actions/cache で引き継ぐ（restore は前方一致で最新を取り、save は実行ごとの新しいキー）。
+# 通知に失敗した実行では状態を保存しないので、次の実行で同じ内容を再通知する。
+# キャッシュが失われた場合は初回扱いになり、その時点の異常を1回だけ通知する。
+
+on:
+  schedule:
+    # 10:15 JST。Actions の schedule は数時間遅れることがあるため、判定の許容幅はそれを見込んでいる
+    - cron: '15 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # 他のワークフローの実行結果を読むため
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+
+      - name: Restore previous state
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .watchdog/state.json
+          key: watchdog-state-${{ github.run_id }}
+          restore-keys: watchdog-state-
+
+      - name: Run watchdog
+        run: node scripts/watchdog.mjs
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          STATE_FILE: .watchdog/state.json
+
+      - name: Save state
+        if: success() && hashFiles('.watchdog/state.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .watchdog/state.json
+          key: watchdog-state-${{ github.run_id }}
