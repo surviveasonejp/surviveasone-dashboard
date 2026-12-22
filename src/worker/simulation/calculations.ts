@@ -156,6 +156,13 @@ export function getAllCountdowns(
 /** tankers.json の meta.updatedAt（APIレスポンスの meta.updatedAt に使用） */
 export const TANKERS_DATA_UPDATED_AT: string = staticTankerData.meta.updatedAt;
 
+/**
+ * 全便の状態（入港・出港・仕向地）を最後に棚卸しした日。
+ * meta.updatedAt は日次 routine が ETA をリベースラインするたびに進むため、個船データの鮮度は表さない。
+ * 全便棚卸しをしたときだけ人が更新する（routine はこのキーに触れない）
+ */
+export const TANKERS_LAST_FULL_INVENTORY_AT: string = staticTankerData.meta.lastFullInventoryAt;
+
 export function calcTankerArrivals(): TankerInfo[] {
   // meta.updatedAt からの経過日数でETAを自動減算
   const updatedAt = new Date(staticTankerData.meta.updatedAt + "T00:00:00Z");

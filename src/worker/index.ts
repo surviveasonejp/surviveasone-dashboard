@@ -56,11 +56,13 @@ import {
 } from "./kv-cache";
 import { handleScheduled, CRON_SLOTS, beaconKey, type CronBeacon } from "./cron";
 import { type ScenarioId, SCENARIOS } from "../shared/scenarios";
+import { daysSince, isStaleRecord, MANUAL_DATA_STALE_DAYS } from "../shared/dataAge";
 import openApiSpec from "../../public/openapi.json";
 import {
   getAllCountdowns,
   calcTankerArrivals,
   TANKERS_DATA_UPDATED_AT,
+  TANKERS_LAST_FULL_INVENTORY_AT,
   calcFoodDepletion,
   calcRegionCollapse,
   mapReservesRow,
@@ -1024,7 +1026,11 @@ interface TankerOverride {
 async function handleTankers(env: Env): Promise<Response> {
   // AIS最終成功取得タイムスタンプ（cache hit/miss 両方で付与）
   const lastAisFetch = await env.CACHE.get(AIS_LAST_SUCCESS_KEY);
-  const meta = { updatedAt: TANKERS_DATA_UPDATED_AT, lastAisFetch: lastAisFetch ?? undefined };
+  const meta = {
+    updatedAt: TANKERS_DATA_UPDATED_AT,
+    lastFullInventoryAt: TANKERS_LAST_FULL_INVENTORY_AT,
+    lastAisFetch: lastAisFetch ?? undefined,
+  };
 
   const cached = await getFromCache<unknown>(env.CACHE, CACHE_KEYS.TANKERS);
   if (cached) {
@@ -1623,9 +1629,12 @@ function handleResourceStatus(url: URL): Response {
     generatedAt: new Date().toISOString(),
     scenario,
     updatedAt: RESOURCE_STATUS_UPDATED_AT,
+    // 人手で更新する定数のため、基準日から MANUAL_DATA_STALE_DAYS を超えたら現況ではなく過去の記録として扱う
+    stale: isStaleRecord(RESOURCE_STATUS_UPDATED_AT),
+    ageDays: daysSince(RESOURCE_STATUS_UPDATED_AT),
     resources: RESOURCE_KEYS,
     statuses: data,
-    note: "4段階ステータス（normal/tight/allotted/restricted）。sinceは遷移起点日、sourceは根拠出典",
+    note: `4段階ステータス（normal/tight/allotted/restricted）。sinceは遷移起点日、sourceは根拠出典。stale=true は updatedAt から${MANUAL_DATA_STALE_DAYS}日を超えた過去の記録で、現在の状況を表さない`,
   }, 200, true);
 }
 

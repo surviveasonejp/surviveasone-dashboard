@@ -11,6 +11,8 @@ import { getAlertLevel, getAlertColor } from "../lib/alertHelpers";
 import { formatDecimal, formatNumber, formatDistance, formatDepletionDate } from "../lib/formatters";
 import { ALL_ROUTES } from "../lib/tankerPosition";
 import { JAPAN_DEST_PORTS } from "../lib/japanPorts";
+import { StaleRecordNotice } from "../components/StaleRecordNotice";
+import { daysSince, isStaleRecord } from "../../shared/dataAge";
 import { Badge } from "../components/Badge";
 import { PageHero } from "../components/PageHero";
 import { SectionHeading } from "../components/SectionHeading";
@@ -45,6 +47,9 @@ function getSizeClass(cargo_t: number): { label: string; color: string } {
 
 export const TankerTracker: FC = () => {
   const { tankers, meta, isFallback } = useTankerData();
+  // meta.updatedAt は日次 routine の ETA リベースライン日。個船データの鮮度は最終全便棚卸し日で判断する
+  const inventoryAgeDays = meta.lastFullInventoryAt ? daysSince(meta.lastFullInventoryAt) : null;
+  const inventoryStale = meta.lastFullInventoryAt ? isStaleRecord(meta.lastFullInventoryAt) : false;
   const isBlocked = (t: { departurePort: string; hormuzPassed?: boolean }) =>
     HORMUZ_PORTS.has(t.departurePort) && !t.hormuzPassed;
   const isNotJapanBound = (t: { destinationPort: string }) => !JAPAN_DEST_PORTS.has(t.destinationPort);
@@ -106,7 +111,15 @@ export const TankerTracker: FC = () => {
             {isFallback ? (
               <span className="text-warning-soft">サンプル{tankers.length}隻を表示中（実データ取得待ち）</span>
             ) : (
-              <span>データ基準日: {meta.updatedAt}</span>
+              <>
+                <span>ETA基準日: {meta.updatedAt}</span>
+                {meta.lastFullInventoryAt && (
+                  <span>
+                    全便棚卸し: {meta.lastFullInventoryAt}
+                    {inventoryAgeDays !== null && `（${inventoryAgeDays}日前）`}
+                  </span>
+                )}
+              </>
             )}
             {meta.lastAisFetch ? (
               <span>AIS最終取得: {new Intl.DateTimeFormat("ja-JP", {
@@ -120,6 +133,15 @@ export const TankerTracker: FC = () => {
           </div>
         }
       />
+
+      {!isFallback && inventoryStale && meta.lastFullInventoryAt && (
+        <StaleRecordNotice
+          subject="各船の状態（入港・出港・仕向地）"
+          asOf={meta.lastFullInventoryAt}
+          ageDays={inventoryAgeDays ?? 0}
+          guidance="表と地図の「航行中」「入港済（推定）」は棚卸し時点の記録で、いま日本へ向かっている船を網羅していません。ETA の多くは、棚卸し時点の値から経過日数を差し引いた推定です。"
+        />
+      )}
 
       <AlertBanner
         level="warning"

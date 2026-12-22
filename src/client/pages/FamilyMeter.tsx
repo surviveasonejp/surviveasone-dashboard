@@ -28,9 +28,12 @@ import {
   STATUS_BY_SCENARIO,
   STATUS_LABEL,
   STATUS_COLOR,
+  STALE_STATUS_COLOR,
   INFLATION_BY_SCENARIO,
   RESOURCE_STATUS_UPDATED_AT,
 } from "../lib/resourceStatus";
+import { StaleRecordNotice } from "../components/StaleRecordNotice";
+import { daysSince, isStaleRecord } from "../../shared/dataAge";
 
 interface SliderProps {
   label: string;
@@ -153,6 +156,11 @@ export const FamilyMeter: FC = () => {
   const score = useFamilySurvival(inputs, scenarioId);
   const { response: recentEventsData, isFromApi: eventsFromApi } = useRecentRealEvents(30);
   const recentEvents = recentEventsData.events.slice(0, 5);
+  // 市場ステータスと実イベントは人手で更新するため、基準日から日数が経ったら「過去の記録」として表示する
+  const statusStale = isStaleRecord(RESOURCE_STATUS_UPDATED_AT);
+  const statusAgeDays = daysSince(RESOURCE_STATUS_UPDATED_AT) ?? 0;
+  const eventsAsOf = recentEventsData.dataAsOf.slice(0, 10);
+  const eventsStale = isStaleRecord(recentEventsData.dataAsOf);
   const rankColor = getSurvivalRankColor(score.rank);
   const rankLabel = getSurvivalRankLabel(score.rank);
 
@@ -295,6 +303,12 @@ export const FamilyMeter: FC = () => {
           </p>
         </div>
       )}
+      {inputs.mode === "constraint" && recentEvents.length === 0 && eventsAsOf !== "" && (
+        <div className="bg-panel border border-border rounded-lg p-3 text-xs text-text-muted leading-relaxed">
+          直近30日の関連イベントの記録はありません。
+          {eventsStale && `実イベントの記録は ${eventsAsOf} 時点で更新が止まっており、それ以降の出来事は反映されていません。`}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* 左: 入力フォーム */}
@@ -401,17 +415,25 @@ export const FamilyMeter: FC = () => {
               <SectionHeading as="h3" tone="text-muted" tracking="wider">リソース別供給余力</SectionHeading>
               {inputs.mode === "constraint" && (
                 <span className="text-[9px] font-mono text-text-muted">
-                  市場ステータス {RESOURCE_STATUS_UPDATED_AT} 時点
+                  市場ステータス {RESOURCE_STATUS_UPDATED_AT} 時点{statusStale ? "の記録" : ""}
                 </span>
               )}
             </div>
+            {inputs.mode === "constraint" && statusStale && (
+              <StaleRecordNotice
+                subject="各項目の市場ステータス"
+                asOf={RESOURCE_STATUS_UPDATED_AT}
+                ageDays={statusAgeDays}
+                guidance="現在の供給状況は、経済産業省・厚生労働省・お住まいの自治体の発表で確認してください。"
+              />
+            )}
             {breakdowns.map((b) => {
               const pct = Math.min((b.days / maxDays) * 100, 100);
               const isBottleneck = b.label === score.bottleneck;
               const status = inputs.mode === "constraint"
                 ? resourceStatus[b.label as keyof typeof resourceStatus]
                 : undefined;
-              const statusColor = status ? STATUS_COLOR[status.status] : null;
+              const statusColor = status ? (statusStale ? STALE_STATUS_COLOR : STATUS_COLOR[status.status]) : null;
               return (
                 <div key={b.label} className="space-y-1">
                   <div className="flex justify-between items-center gap-2 text-xs">
