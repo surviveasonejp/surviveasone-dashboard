@@ -15,7 +15,7 @@
     "dagre": "^0.8.5",
     "react": "~19.2.9",
     "react-dom": "~19.2.9",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.65.0",
