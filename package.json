@@ -18,7 +18,7 @@
     "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.65.0",
+    "@cloudflare/vite-plugin": "^1.72.3",
     "@cloudflare/workers-types": "^5.20261027.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/dagre": "^0.7.54",
