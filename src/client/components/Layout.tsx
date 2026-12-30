@@ -1,6 +1,7 @@
 import { type FC, Suspense, useEffect } from "react";
 import { Outlet, Link, useLocation } from "react-router-dom";
 import { Header } from "./Header";
+import { ShutdownNotice } from "./ShutdownNotice";
 import { useSwipeNavigation, getContentStyle } from "../hooks/useSwipeNavigation";
 
 const PageFallback: FC = () => (
@@ -70,6 +71,7 @@ export const Layout: FC = () => {
   return (
     <div className="min-h-screen bg-bg text-text overflow-x-hidden">
       <Header onNavigate={navigateTo} />
+      <ShutdownNotice />
       <main {...bind()} className="max-w-7xl mx-auto px-4 py-6 touch-pan-y">
         <div
           key={location.key}
